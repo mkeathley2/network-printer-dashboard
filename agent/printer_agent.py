@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Network Printer Dashboard — Remote Agent
-Version: v0.0.33
+Version: v0.0.34
 
 Standalone script deployed at remote sites. Scans local subnets via SNMP,
 collects toner/status data, and reports to the central dashboard.
@@ -146,7 +146,7 @@ try:
 except Exception:
     _file_handler = None   # unwritable log dir must not stop the agent
 
-AGENT_VERSION = "v0.0.33"
+AGENT_VERSION = "v0.0.34"
 
 # ---------------------------------------------------------------------------
 # OIDs
@@ -168,6 +168,10 @@ OID_PRT_SUPPLIES_TABLE   = "1.3.6.1.2.1.43.11.1.1"
 # id 0x6f = toner % x100, id 0x11 = page count.
 OID_BROTHER_SERIAL       = "1.3.6.1.4.1.2435.2.3.9.4.2.1.5.5.1.0"
 OID_BROTHER_MAINTENANCE  = "1.3.6.1.4.1.2435.2.3.9.4.2.1.5.5.8.0"
+# Lexmark private supplies table (see app/snmp/oids.py): + .1.{index}
+OID_LEXMARK_SUPPLY_DESC  = "1.3.6.1.4.1.641.6.4.4.1.1.5"
+OID_LEXMARK_SUPPLY_CAP   = "1.3.6.1.4.1.641.6.4.4.1.1.14"
+OID_LEXMARK_SUPPLY_LEVEL = "1.3.6.1.4.1.641.6.4.4.1.1.16"
 
 VENDOR_OID_PREFIXES = {
     "1.3.6.1.4.1.11.":    "hp",
@@ -176,6 +180,7 @@ VENDOR_OID_PREFIXES = {
     "1.3.6.1.4.1.1347.":  "kyocera",
     "1.3.6.1.4.1.367.":   "ricoh",
     "1.3.6.1.4.1.18334.": "konica",
+    "1.3.6.1.4.1.641.":   "lexmark",
 }
 
 # RFC 3805 PrtMarkerSuppliesTypeTC values (column 5 of the supplies table).
@@ -435,6 +440,9 @@ def _detect_vendor(sysoid: Optional[str], sysdescr: Optional[str]) -> str:
                 return vendor
     if sysdescr:
         low = sysdescr.lower()
+        # Checked first: "hp" is a loose substring match below.
+        if "lexmark" in low:
+            return "lexmark"
         if "hp" in low or "hewlett" in low or "laserjet" in low:
             return "hp"
         if "brother" in low:
@@ -605,6 +613,43 @@ def _enrich_brother(ip, community, timeout, retries, supplies, serial, page_coun
     return serial, page_count
 
 
+def _enrich_lexmark(ip, community, timeout, retries, supplies) -> None:
+    """
+    Lexmark reports a "Low" colour cartridge's standard level as -3 (unknown).
+    The private supplies table keeps the real amount (matches the printer's
+    own web page), so copy it over, matching rows by description.
+    The dashboard filters Lexmark supplies down to toner on check-in.
+    """
+    try:
+        def by_index(rows):
+            out = {}
+            for oid_str, value in rows:
+                try:
+                    out[int(oid_str.rstrip(".").split(".")[-1])] = value
+                except (ValueError, IndexError):
+                    pass
+            return out
+        descs = by_index(snmp_walk(ip, OID_LEXMARK_SUPPLY_DESC, community, timeout, retries))
+        caps = by_index(snmp_walk(ip, OID_LEXMARK_SUPPLY_CAP, community, timeout, retries))
+        levels = by_index(snmp_walk(ip, OID_LEXMARK_SUPPLY_LEVEL, community, timeout, retries))
+        by_desc = {}
+        for idx, level in levels.items():
+            try:
+                level, cap = int(level), int(caps.get(idx))
+            except (TypeError, ValueError):
+                continue
+            desc = str(descs.get(idx) or "").strip().lower()
+            if desc and cap > 0 and 0 <= level <= cap:
+                by_desc[desc] = (level, cap)
+        for s in supplies:
+            hit = by_desc.get((s.get("description") or "").strip().lower())
+            if hit:
+                s["level_current"], s["level_max"] = hit
+                s["level_pct"] = max(0, min(100, round(hit[0] / hit[1] * 100)))
+    except Exception:
+        logger.debug("Lexmark enrichment failed for %s", ip, exc_info=True)
+
+
 # ---------------------------------------------------------------------------
 # Probe a single printer
 # ---------------------------------------------------------------------------
@@ -673,6 +718,14 @@ def probe_printer(ip: str, community: str, timeout: int = 3, retries: int = 1) -
         serial, page_count = _enrich_brother(
             ip, community, timeout, retries, supplies, serial, page_count,
         )
+
+    # Lexmark stops reporting colour toner levels in the standard MIB once a
+    # cartridge is low — read them from Lexmark's private table.
+    if vendor == "lexmark":
+        _enrich_lexmark(ip, community, timeout, retries, supplies)
+        # hrDeviceDescr is "Lexmark MC3224adwe <serial> <firmware>"
+        if model and serial and serial in model:
+            model = model.split(serial)[0].strip() or model
 
     # We consider it a printer if it has supply data OR a model containing printer keywords
     is_printer = bool(supplies)

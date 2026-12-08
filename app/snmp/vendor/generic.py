@@ -27,6 +27,7 @@ _ENTERPRISE_VENDOR_MAP = {
     "1347":  "kyocera",
     "367":   "ricoh",
     "18334": "konica",
+    "641":   "lexmark",
 }
 
 # One well-known OID per vendor, used for last-resort detection when
@@ -56,6 +57,9 @@ def _detect_vendor(sysoid_value: Optional[str], sysdescr: Optional[str]) -> str:
     # Fallback: check sysDescr string
     if sysdescr:
         descr_lower = sysdescr.lower()
+        # Checked first: "hp" is a loose substring match below.
+        if "lexmark" in descr_lower:
+            return "lexmark"
         if "hp" in descr_lower or "hewlett" in descr_lower or "laserjet" in descr_lower:
             return "hp"
         if "brother" in descr_lower:

@@ -52,6 +52,7 @@ VENDOR_OID_PREFIXES = {
     "1.3.6.1.4.1.1347.":  "kyocera",
     "1.3.6.1.4.1.367.":   "ricoh",
     "1.3.6.1.4.1.18334.": "konica",
+    "1.3.6.1.4.1.641.":   "lexmark",
 }
 
 # ---------------------------------------------------------------------------
@@ -99,3 +100,19 @@ RICOH_SYSOID_PREFIX     = "1.3.6.1.4.1.367"
 RICOH_MODEL             = "1.3.6.1.4.1.367.3.2.1.2.19.2.0"
 RICOH_SERIAL            = "1.3.6.1.4.1.367.3.2.1.2.19.52.0"
 RICOH_PAGE_COUNT        = "1.3.6.1.4.1.367.3.2.1.2.24.1.0"
+
+# ---------------------------------------------------------------------------
+# Lexmark (enterprise 641) — LEXMARK-MPS-MIB current supplies table
+# ---------------------------------------------------------------------------
+# Verified live against a Lexmark MC3224adwe (firmware CXLBL.230.542): once a
+# colour cartridge is "Low", the standard prtMarkerSuppliesLevel reports -3
+# (unknown), but this table keeps the real amount, and it matches the
+# printer's own web page exactly (C 0/1500 = 0%, M 300/1500 = 20%, ...).
+# Rows use the same index as prtMarkerSuppliesTable. Columns (+ .1.{index}):
+#   .5  = description ("Cyan Cartridge")
+#   .14 = capacity           (1500)
+#   .16 = current level      (300)
+LEXMARK_SYSOID_PREFIX       = "1.3.6.1.4.1.641"
+LEXMARK_SUPPLY_DESC         = "1.3.6.1.4.1.641.6.4.4.1.1.5"
+LEXMARK_SUPPLY_CAPACITY     = "1.3.6.1.4.1.641.6.4.4.1.1.14"
+LEXMARK_SUPPLY_LEVEL        = "1.3.6.1.4.1.641.6.4.4.1.1.16"
