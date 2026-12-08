@@ -47,6 +47,11 @@ try:
     _VENDOR_ENRICH["ricoh"] = ricoh.enrich
 except ImportError:
     pass
+try:
+    from app.snmp.vendor import lexmark
+    _VENDOR_ENRICH["lexmark"] = lexmark.enrich
+except ImportError:
+    pass
 
 
 def _http_reachable(ip: str, timeout: int = 3) -> bool:

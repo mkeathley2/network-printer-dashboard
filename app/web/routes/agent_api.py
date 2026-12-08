@@ -199,8 +199,14 @@ def _process_printer(agent: RemoteAgent, ip: str, p_data: dict) -> None:
 
     # --- Update fields ---
     vendor_raw = (p_data.get("vendor") or "generic").lower()
-    valid_vendors = ("hp", "brother", "canon", "kyocera", "ricoh", "konica", "generic")
+    valid_vendors = ("hp", "brother", "canon", "kyocera", "ricoh", "konica", "lexmark", "generic")
     printer.vendor = vendor_raw if vendor_raw in valid_vendors else "generic"
+    # Agents built before Lexmark support report Lexmarks as "generic";
+    # recognise them from the model name so they don't need updating.
+    from app.snmp.vendor import lexmark as lexmark_vendor
+    is_lexmark = lexmark_vendor.is_lexmark(printer.vendor, p_data.get("model"))
+    if is_lexmark and printer.vendor == "generic":
+        printer.vendor = "lexmark"
     if p_data.get("model"):
         printer.model = str(p_data["model"])[:255]
     if p_data.get("serial"):
@@ -229,7 +235,19 @@ def _process_printer(agent: RemoteAgent, ip: str, p_data: dict) -> None:
 
     # --- Supply snapshots + SupplyData objects for alert evaluator ---
     supply_objs: list[SupplyData] = []
-    for idx, s in enumerate(p_data.get("supplies") or []):
+    raw_supplies = list(enumerate(p_data.get("supplies") or []))
+    if is_lexmark:
+        # Toner only. Filter AFTER numbering so each cartridge keeps the
+        # supply_index (list position) it had before, and its alert history.
+        toner = [
+            (i, s) for i, s in raw_supplies
+            if lexmark_vendor.is_toner(s.get("supply_type"), s.get("description"))
+        ]
+        if toner:
+            raw_supplies = [(i, {**s, "supply_type": "tonerCartridge"}) for i, s in toner]
+            if len(raw_supplies) == 1 and (raw_supplies[0][1].get("color") or "unknown") == "unknown":
+                raw_supplies[0][1]["color"] = "black"
+    for idx, s in raw_supplies:
         level_pct = s.get("level_pct")
         level_current = s.get("level_current")
         level_max = s.get("level_max")

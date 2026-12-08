@@ -157,6 +157,8 @@ def _run_migrations() -> None:
         "ALTER TABLE printers ADD COLUMN supplies_under_contract BOOLEAN NOT NULL DEFAULT 0",
         # --- Konica Minolta vendor (v0.0.28) ---
         "ALTER TABLE printers MODIFY COLUMN vendor ENUM('hp','brother','canon','kyocera','ricoh','konica','generic') NOT NULL DEFAULT 'generic'",
+        # --- Lexmark vendor ---
+        "ALTER TABLE printers MODIFY COLUMN vendor ENUM('hp','brother','canon','kyocera','ricoh','konica','lexmark','generic') NOT NULL DEFAULT 'generic'",
         # --- v0.0.33: long-offline tickets, serial-change confirm, keep-awake, stale-client ticket ---
         "ALTER TABLE printers ADD COLUMN offline_ticket_sent BOOLEAN NOT NULL DEFAULT 0",
         "ALTER TABLE printers ADD COLUMN pending_serial VARCHAR(128) NULL",
